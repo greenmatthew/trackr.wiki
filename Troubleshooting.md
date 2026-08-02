@@ -15,13 +15,40 @@ Reach it over HTTPS. See [Self-Hosting](Self-Hosting).
 
 Almost always one of three things:
 
-1. **The account does not exist.** The app has no sign-up screen. Create the account in a
-   browser first — see [Accounts and 2FA](Accounts-and-2FA).
+1. **The account does not exist.** Create it first — either in a browser, or from the app's
+   own sign-in screen via *No account yet? Create one*. See
+   [Accounts and 2FA](Accounts-and-2FA).
 2. **Wrong address.** In the emulator the dev stack is `http://10.0.2.2:8000`; `localhost`
    there means the emulator itself. A real phone cannot use `10.0.2.2` at all and must point
    at your deployed HTTPS server.
 3. **A certificate Android does not trust.** The app reports this specifically. If your
    reverse proxy uses a self-signed or private-CA certificate, install that CA on the phone.
+
+## The app opens signed in, but nothing it shows is current
+
+Deliberate. The app keeps the account and your profile picture in a small local database, so
+that a phone with no signal opens on the app rather than on the login screen — being signed
+out because you went into a tunnel would be worse than seeing details a few minutes old.
+
+A server that *answers* and rejects the session still signs you out immediately; only a server
+that cannot be reached at all produces this. Anything you try to do will fail with a
+connection error until the server is reachable again, at which point the next launch corrects
+itself.
+
+Signing out clears that database, so it is also the way to be sure nothing of yours is left on
+a phone you are handing on.
+
+## A profile picture will not upload
+
+The app shrinks images before sending, so size is rarely the cause. In order of likelihood:
+
+- **The file is not really an image**, or is in a format the phone's decoder does not handle.
+  The app says so rather than sending it.
+- **The server rejected the format.** It stores JPEG, PNG and WebP only. Since the phone
+  re-encodes to JPEG, seeing this means the upload reached a server that disagrees — most
+  likely a mismatched app and server version.
+- **You are offline.** The picture is stored on the server, so setting one needs a connection
+  even though showing one does not.
 
 ## "Could not verify the server's HTTPS certificate"
 
@@ -97,6 +124,21 @@ sudo usermod -aG kvm $USER    # then `wsl --shutdown` from Windows PowerShell
 ```
 
 `just mobile::doctor` checks this along with the rest of the toolchain.
+
+### Typing on the emulator does nothing
+
+The keyboard is not passed through: keystrokes go nowhere and only the on-screen keyboard
+works. The Pixel 6 device profile ships `hw.keyboard = no`, and it comes back every time the
+AVD is recreated.
+
+`scripts/emulator.sh` now fixes this at every start, so `just mobile::up` or `just
+mobile::show` is enough. To do it by hand, set `hw.keyboard = yes` in
+`~/.android/avd/<name>.avd/config.ini` and restart the emulator — it is read at launch.
+
+### A phone plugged into the PC does not show up
+
+WSL2 passes no USB through to the VM, so a tethered phone is invisible until it is forwarded
+in. See [Testing the Android App](Testing-the-Android-App#connecting--tethered).
 
 ### A device never appears in `adb devices`
 
