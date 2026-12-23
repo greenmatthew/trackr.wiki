@@ -88,3 +88,7 @@ Then open <http://localhost:8000> and check you can sign in. Note the dev stack 
 throwaway password `trackr_dev`, so a production dump restored there will have
 data-protection keys it cannot decrypt — accounts and data will be intact, but sessions will
 not carry over. That is expected, and does not indicate a bad backup.
+
+---
+
+[Edit wiki/Backup-and-Restore.md in the repository](https://github.com/greenmatthew/trackr/blob/master/wiki/Backup-and-Restore.md)

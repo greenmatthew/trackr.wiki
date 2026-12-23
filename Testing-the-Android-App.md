@@ -17,56 +17,57 @@ This is the entire reason `Trackr.Mobile.Core` is a separate project from `Track
 
 ## 2. The emulator
 
-Needs the `kvm` group — see [Development Environment](Development-Environment).
+`droidctl` runs it — see [Development Environment](Development-Environment). `.droidctl.toml` at the
+repository root says which emulator, which app and which port, so no command here needs to:
 
 ```bash
-just mobile::up        # headless, for automated checks
-just mobile::show      # with a window on the desktop, via WSLg
-just mobile::run       # build, install and launch
-just mobile::down
+droidctl up            # boot it, headless; safe to repeat
+just mobile::run       # build, install, tunnel port 8000 and launch
+droidctl down
 ```
 
-Running it inside WSL rather than on Windows is deliberate: WSLg puts a real window on the
-Windows desktop anyway, so one emulator serves both interactive use and headless automation.
-A Windows-hosted emulator binds its adb to Windows' loopback, which WSL cannot reach under
-default NAT networking.
+It is a Galaxy S22+'s screen on Android 16, as the AVD `trackr-s22`, which the first `droidctl up`
+makes. `droidctl up --window` boots it with a window on the desktop instead, and so does `just dev`.
+`droidctl avd wipe` makes it a factory-fresh device and `droidctl avd delete` removes it, once it is
+down. When it will not start, `droidctl doctor` says what this machine lacks.
 
 ### Driving it from the command line
 
-More is possible than it first appears:
-
 ```bash
-just mobile::shot                  # screenshot to a PNG you can actually look at
-just mobile::ui                    # every text on screen, from the view hierarchy
-just mobile::logs                  # the app's own ILogger output, plus crashes
-
-adb shell input tap 540 1254
-adb shell input text "owner@example.test"
-adb shell input keyevent KEYCODE_ESCAPE
+droidctl ui --labels               # what the screen says, a line each, with where to tap
+droidctl tap --text 'Sign in'
+droidctl type 'owner@example.test'  # into the field with the focus: tap it first
+droidctl key ESCAPE                # closes the on-screen keyboard, which covers what is under it
+droidctl wait --text Home          # after a tap that changes the screen
+droidctl screenshot --max-width 540  # prints the file's path
+droidctl logcat --app              # the app's log, crashes included
 ```
 
-**Prefer `just mobile::ui` over screenshots for assertions.** It dumps the view hierarchy, so
-it can confirm a specific label's *text* and gives real element coordinates instead of
-guessing where to tap.
+The app's own `ILogger` output is the tag `DOTNET`: `droidctl logcat --tags DOTNET`.
+
+**Prefer `droidctl ui` over screenshots for assertions.** It reads the view hierarchy, so it can
+confirm a specific label's *text* instead of leaving pixels to be read back.
 
 ### Reaching the dev stack
 
-Inside the emulator the dev stack is at:
+On the emulator and on a phone alike, the server address to type in the app is:
 
-```
-http://10.0.2.2:8000
+```text
+http://localhost:8000
 ```
 
-`10.0.2.2` is the emulator's fixed alias for the host's loopback; `localhost` there means the
-emulator itself. Plain HTTP works only because Debug builds ship a narrow cleartext exception
-for exactly that address — see [Building](Building).
+`droidctl run`, which `just mobile::run` ends in, makes the device's own port 8000 this machine's,
+over adb. The tunnel goes with a reboot or a dropped connection, and `droidctl reverse` sets it up
+again. The emulator also reaches the stack without it, at `http://10.0.2.2:8000`, its fixed alias
+for the host's loopback; a phone does not. Plain HTTP works only because Debug builds ship a narrow
+cleartext exception for exactly these addresses — see [Building](Building).
 
 ### A full manual pass
 
 Worth doing after any auth or navigation change:
 
-1. `just mobile::reset-app` — back to first-run setup.
-2. Enter `http://10.0.2.2:8000`, connect.
+1. `droidctl reset` — back to first-run setup.
+2. Enter `http://localhost:8000`, connect.
 3. Sign in. On an empty database, use *No account yet? Create one* and claim the server from
    the app itself; otherwise sign in with an existing account.
 4. Confirm it lands on **Home** with the three tabs along the bottom, and that the launch did
@@ -76,7 +77,7 @@ Worth doing after any auth or navigation change:
 6. *Change picture*, choose an image. The circle becomes the photo in **both** places — the
    profile and the title bar — without a relaunch. *Remove* puts the initials back, also in
    both.
-7. `just mobile::stop-app` then `just mobile::launch` — it must land on **Home, not login**,
+7. `droidctl stop` then `droidctl launch` — it must land on **Home, not login**,
    with the picture still there.
 8. Sign out; confirm it returns to login with the server address retained.
 
@@ -92,7 +93,8 @@ after anything touching `AuthSession` or the local store:
 
 ```bash
 docker stop trackr-dev-backend-1
-just mobile::stop-app && just mobile::launch
+droidctl stop && droidctl launch
+droidctl wait --text Home --timeout 60
 ```
 
 It must open **signed in**, on Home, with the avatar drawn from disk — not on the login
@@ -106,7 +108,7 @@ To look at what is actually stored, read the database off the device — this is
 that SQLite's native library really loaded, which a successful build does not prove:
 
 ```bash
-adb shell run-as gg.matthewgreen.trackr cat files/trackr.db > /tmp/trackr.db
+droidctl shell -- run-as gg.matthewgreen.trackr cat files/trackr.db > /tmp/trackr.db
 sqlite3 /tmp/trackr.db 'PRAGMA user_version; SELECT email FROM account;'
 ```
 
@@ -114,82 +116,69 @@ A rejected session is different from an unreachable one and must still sign you 
 no convenient way to force that from the emulator; changing the account's password on the web
 app rolls the security stamp and does it.
 
+### Testing the offline queue
+
+**Stop a container; do not use airplane mode.** The emulator reaches the dev server over adb, or
+through `10.0.2.2`, which is the host: neither is a network, and both stay reachable in airplane
+mode while Android reports no connection at all. Stopping the container is the only way to make the
+server genuinely unreachable from the app:
+
+```bash
+docker stop trackr-dev-frontend-1
+```
+
+Then, in the app: **Chat → `+` → Had it again**. The list is served from the phone, with a
+sentence above it saying so — give it 10–15 seconds, since the HTTP client retries before it
+gives up. Pick something, tap **Save**, and the card should read *Saved on this phone - waiting
+to send* rather than *Saved to your log*. Home then carries a banner naming the meal and saying
+it is not in today's total.
+
+```bash
+droidctl shell -- "run-as gg.matthewgreen.trackr sqlite3 files/trackr.db \
+  'SELECT summary, attempts, rejected FROM outbox;'"
+```
+
+Start the container again and return to Home: the banner goes, the total moves, and the stored
+entry carries the time the card was **approved**, not the time it was delivered.
+
+```bash
+docker start trackr-dev-frontend-1
+```
+
+Sending the same meal twice is not a duplicate — the server de-duplicates on the request's
+client id — so a flush interrupted half-way is safe to repeat. `docs/decisions/18-offline.md`
+has the reasoning.
+
 ## 3. A physical phone
 
 Required for camera work, and the only real check of the reverse-proxy path.
 
-Two gaps sit between WSL and a phone. They are fixed separately, and confusing them is the
-usual reason this feels harder than it is:
-
-| Gap | Why | Fix |
-| --- | --- | --- |
-| WSL cannot see the phone | WSL2 passes no USB through to the VM, and the phone's adb port is not routable from here | `just mobile::usb`, or `pair` + `connect` |
-| The phone cannot see the dev stack | Its ports are published on the Windows loopback, not on the LAN, so there is no address the phone could type | `just mobile::reverse` |
-
-Once both are closed:
-
 ```bash
-just mobile::phone      # build, install, tunnel and launch, in one go
+droidctl phone setup                       # once: by cable or Wi-Fi, one short step at a time
+DROIDCTL_TARGET=phone just mobile::run     # build, install, tunnel and launch there
+droidctl --target phone ui --labels        # any command above, on the phone
 ```
+
+`droidctl phone setup` is the whole of connecting one. Run it again whenever the phone does not
+answer: it says the one thing that is in the way. No command reaches the phone unless it is named,
+so the emulator can stay up beside it.
+
+The dev stack is at `http://localhost:8000` there too, so there is no LAN address to work out and no
+TLS to arrange. To check the **reverse-proxy path** instead, point the app at your deployed HTTPS
+server; the cleartext exception does not cover your LAN.
 
 **If you last installed a build from before the package was renamed** to
 `gg.matthewgreen.trackr`, remove the old one first. Android treats a changed application ID as
 a different app, so the two would otherwise sit side by side:
 
 ```bash
-adb uninstall dev.trackr.app
+droidctl --target phone uninstall dev.trackr.app
 ```
 
 The saved server address and stored token do not survive the change — they live in storage
 keyed by package name — so the app starts again at first-run setup. A password manager entry
 for the old ID needs repointing as well.
 
-### Connecting — tethered
+---
 
-`usbipd-win` forwards the device into WSL over USB/IP. It ships its own Linux client, so
-there is nothing to install in the distribution:
-
-```bash
-just mobile::usb           # finds the ADB interface and attaches it
-just mobile::usb-detach    # hand it back to Windows; unplugging does the same
-```
-
-Sharing a device is a one-off that needs an **admin PowerShell** on Windows — `just
-mobile::usb` prints the exact `usbipd bind` line if it is needed. Install usbipd itself with
-`winget install usbipd`.
-
-### Connecting — wireless
-
-No Windows-side tooling at all. Enable *Developer options → Wireless debugging*:
-
-```bash
-just mobile::pair 192.168.1.50:37000   # port and code shown on the phone
-just mobile::connect 192.168.1.50
-```
-
-### Reaching the dev stack
-
-`just mobile::reverse` tunnels port 8000 down the adb connection, so on the phone the dev
-stack is at:
-
-```
-http://localhost:8000
-```
-
-This is why there is no LAN address to work out and no TLS to arrange: `localhost` on the
-phone is already covered by the Debug cleartext exception, exactly as `10.0.2.2` is on the
-emulator. It works over USB and wireless alike, and needs re-running after a phone reboot or
-an adb disconnect.
-
-To check the **reverse-proxy path** instead, skip `reverse` and point the phone at your
-deployed HTTPS server. `10.0.2.2` is meaningless off the emulator, and the cleartext
-exception does not cover your LAN.
-
-### When both a phone and the emulator are connected
-
-adb needs telling which one. `just mobile::phone` and `reverse` resolve the phone
-themselves; for everything else, export the serial once and every recipe follows:
-
-```bash
-export ANDROID_SERIAL=$(just mobile::serial)
-```
+[Edit wiki/Testing-the-Android-App.md in the repository](https://github.com/greenmatthew/trackr/blob/master/wiki/Testing-the-Android-App.md)

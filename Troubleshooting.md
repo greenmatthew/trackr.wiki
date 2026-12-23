@@ -18,9 +18,9 @@ Almost always one of three things:
 1. **The account does not exist.** Create it first — either in a browser, or from the app's
    own sign-in screen via *No account yet? Create one*. See
    [Accounts and 2FA](Accounts-and-2FA).
-2. **Wrong address.** In the emulator the dev stack is `http://10.0.2.2:8000`; `localhost`
-   there means the emulator itself. A real phone cannot use `10.0.2.2` at all and must point
-   at your deployed HTTPS server.
+2. **Wrong address.** The dev stack is `http://localhost:8000` on the emulator and on a phone,
+   once `just mobile::run` or `droidctl reverse` has tunnelled the port. `10.0.2.2` means this
+   machine on the emulator only. Anywhere else, use your deployed HTTPS server.
 3. **A certificate Android does not trust.** The app reports this specifically. If your
    reverse proxy uses a self-signed or private-CA certificate, install that CA on the phone.
 
@@ -110,56 +110,80 @@ locks an account for 15 minutes, and wrong 2FA codes count too.
 There is no back door. You need database access to clear the account's 2FA state directly.
 See [Accounts and 2FA](Accounts-and-2FA).
 
+## Every meal log says the vision model is still downloading
+
+It probably is. Ollama does not fetch a model on demand, so until the one-shot `ollama-init`
+container finishes pulling it, every analysis fails this way. A first pull is gigabytes.
+
+```bash
+docker compose logs ollama-init
+```
+
+If that container exited long ago and the message persists, the model name is wrong — check
+`TRACKR_OLLAMA_MODEL` against `docker compose exec ollama ollama list`.
+
+## Analyses fail after exactly 60 seconds
+
+That is **your** reverse proxy, not Trackr. nginx defaults `proxy_read_timeout` to 60 seconds, and
+reading a nutrition label on a machine without a graphics card routinely takes longer than that.
+Trackr's own nginx already allows 300 seconds; the proxy in front of it is the one to raise.
+
+The tell is that the failure is a gateway error page rather than a message from Trackr, and that it
+lands on the same second every time. Trackr's own limit is `TRACKR_OLLAMA_TIMEOUT_SECONDS`, which
+defaults to 240 and produces a proper explanation in the chat.
+
+## "Your photos needed more room than the local model has been given"
+
+Photos are expensive in tokens — one 1280-pixel image is roughly 7 000 of them — so a couple of
+pictures plus the instructions can exceed the model's context window.
+
+Send fewer photos, raise `TRACKR_OLLAMA_CONTEXT_LENGTH` (which costs RAM), or lower
+`TRACKR_OLLAMA_MAX_IMAGE_EDGE` (which costs the model's ability to read small print — below about
+768 pixels it cannot read a label at all). See [Ollama Setup](Ollama-Setup).
+
+## Analyses are slow when more than one person logs a meal
+
+Expected. `OLLAMA_NUM_PARALLEL=1` makes a second request wait rather than letting Ollama load a
+whole second copy of the model into RAM. On a household server that is the right trade; if the queue
+starts causing timeouts, the answer is a faster model rather than more parallelism.
+
 ---
 
 ## Development
 
-### The emulator will not start
+### The emulator will not start, or a phone does not show up
 
-Your user is not in the `kvm` group. The emulator boots a real VM and without hardware
-virtualization it is unusably slow, so it refuses rather than crawling:
+`droidctl doctor` names what this machine lacks, each with its fix. For a phone, run
+`droidctl phone setup` again: it says the one thing that is in the way. See
+[Testing the Android App](Testing-the-Android-App).
 
-```bash
-sudo usermod -aG kvm $USER    # then `wsl --shutdown` from Windows PowerShell
-```
+### The API tests stop at "You must install or update .NET"
 
-`just mobile::doctor` checks this along with the rest of the toolchain.
+They need the ASP.NET Core 10 runtime, which some systems package apart from the SDK. Install it.
+`DOTNET_ROLL_FORWARD=Major just test` runs them on a newer one meanwhile, which is not the version
+the server ships on.
 
-### Typing on the emulator does nothing
+### The build says maui-android must be installed, and it was
 
-The keyboard is not passed through: keystrokes go nowhere and only the on-screen keyboard
-works. The Pixel 6 device profile ships `hw.keyboard = no`, and it comes back every time the
-AVD is recreated.
-
-`scripts/emulator.sh` now fixes this at every start, so `just mobile::up` or `just
-mobile::show` is enough. To do it by hand, set `hw.keyboard = yes` in
-`~/.android/avd/<name>.avd/config.ini` and restart the emulator — it is read at launch.
-
-### A phone plugged into the PC does not show up
-
-WSL2 passes no USB through to the VM, so a tethered phone is invisible until it is forwarded
-in. See [Testing the Android App](Testing-the-Android-App#connecting--tethered).
-
-### A device never appears in `adb devices`
-
-Two `adb` binaries with different versions. Debian ships 34.x and the Android SDK has 37.x;
-adb refuses to work across a client/server mismatch, and whichever starts the server first
-kills the other. Put the SDK's first:
+`NETSDK1147`. A workload belongs to one SDK version band, and the system's .NET SDK has moved to
+another since. `just doctor` lists the workloads the current SDK has; install it again:
 
 ```bash
-export PATH=$ANDROID_HOME/platform-tools:$PATH
+sudo dotnet workload install maui-android
 ```
-
-The symptom looks nothing like a `PATH` problem, which is why it is worth knowing.
 
 ### The app installs and then crashes immediately
 
 If the log says `No assemblies found in .../.__override__/x86_64`, the APK was built without
 `EmbedAssembliesIntoApk`. Debug builds default to Fast Deployment, which leaves the managed
-assemblies outside the APK for `dotnet run` to push separately — so an `adb install` of that
-APK always aborts on launch. Trackr sets the property; if you removed it, put it back.
+assemblies outside the APK for `dotnet run` to push separately — so an install of that APK
+always aborts on launch. Trackr sets the property; if you removed it, put it back.
 
 ### A build fails with a confusing JDK error
 
 .NET for Android needs **JDK 17** specifically. Newer JDKs fail with messages that do not
 mention the version. See [Development Environment](Development-Environment).
+
+---
+
+[Edit wiki/Troubleshooting.md in the repository](https://github.com/greenmatthew/trackr/blob/master/wiki/Troubleshooting.md)

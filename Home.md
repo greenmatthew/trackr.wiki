@@ -9,9 +9,10 @@ are decoded locally, and images go only to an AI model running in a container on
 The only thing that ever leaves the machine is a barcode number, looked up against
 [Open Food Facts](https://world.openfoodfacts.org/).
 
-> **Status: early.** Accounts, 2FA, and the Android app's sign-in and profile work today —
-> the app has its three tabs, and it opens without a connection. Meal logging does not exist
-> yet: Home and Trends are placeholders. See the build order in the repository's `CLAUDE.md`.
+> **Status:** meal logging works end to end — the chat, photos, the confirmation card, the
+> day's totals, trends, daily targets and logging with no connection — verified on the
+> emulator, not yet on a physical phone. What is left is on the task board, in the repository's
+> `tasks/` directory.
 
 ## Running your own instance
 
@@ -36,11 +37,15 @@ The only thing that ever leaves the machine is a barcode number, looked up again
 
 ---
 
-*This wiki is generated from `wiki/` in the [main repository](https://github.com/greenmatthew/trackr).
-Edits made here in the web UI are overwritten on the next publish — change the files in the
-repository instead.*
+*These pages are `wiki/` in the [main repository](https://github.com/greenmatthew/trackr), and are
+published from it. Change the files there: an edit made here in the web UI stops the next publish
+until it is carried into the repository.*
 
 *Trackr is free software: copyright © 2026 Matthew Green, licensed under
 [AGPL-3.0-or-later](https://github.com/greenmatthew/trackr/blob/master/LICENSE). Run, modify
 and self-host it freely. If you modify it and offer it to other people over a network, they
 are entitled to your changes.*
+
+---
+
+[Edit wiki/Home.md in the repository](https://github.com/greenmatthew/trackr/blob/master/wiki/Home.md)

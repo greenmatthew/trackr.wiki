@@ -10,6 +10,14 @@ Two authentication schemes reach these endpoints: the website sends an HttpOnly 
 
 ## Account
 
+### `DELETE /api/account`
+
+Delete the account and everything in it. Not undoable.
+
+**Request body:** `application/json` → [`DeleteAccountRequest`](#deleteaccountrequest)
+
+**Responses:** `200`
+
 ### `GET /api/account/2fa`
 
 Whether 2FA is on, and how many recovery codes remain.
@@ -62,11 +70,73 @@ Remove the profile picture, falling back to initials.
 
 **Responses:** `200`
 
+### `PUT /api/account/body`
+
+Replace the body measurements. Sending nulls is how they are cleared.
+
+**Request body:** `application/json` → [`SaveBodyMetricsRequest`](#savebodymetricsrequest)
+
+**Responses:** `200`
+
+### `POST /api/account/email`
+
+Ask for the address to change. Sends a link; nothing moves until it is followed.
+
+**Request body:** `application/json` → [`ChangeEmailRequest`](#changeemailrequest)
+
+**Responses:** `200`
+
+### `POST /api/account/email/confirm`
+
+Follow the link, which is what actually changes the address.
+
+**Request body:** `application/json` → [`ConfirmEmailChangeRequest`](#confirmemailchangerequest)
+
+**Responses:** `200`
+
+### `GET /api/account/export`
+
+Everything this account holds, as a JSON download.
+
+**Responses:** `200`
+
 ### `POST /api/account/password`
 
 Change the password, re-checking the current one first.
 
 **Request body:** `application/json` → [`ChangePasswordRequest`](#changepasswordrequest)
+
+**Responses:** `200`
+
+### `GET /api/account/profile`
+
+The account's profile: name, units, body measurements and what they estimate.
+
+**Responses:** `200`
+
+### `PUT /api/account/profile`
+
+Set the display name and the units numbers are shown in.
+
+**Request body:** `application/json` → [`SaveProfileRequest`](#saveprofilerequest)
+
+**Responses:** `200`
+
+### `PUT /api/account/timezone`
+
+Choose which zone this account's days are measured in.
+
+**Request body:** `application/json` → [`SaveTimeZoneRequest`](#savetimezonerequest)
+
+**Responses:** `200`
+
+## Analyze
+
+### `POST /api/analyze`
+
+Work out what a description and some photos add up to. Writes nothing.
+
+**Request body:** `application/json` → [`AnalyzeMealRequest`](#analyzemealrequest)
 
 **Responses:** `200`
 
@@ -217,6 +287,32 @@ Promote a personal item to the shared catalog. One-way.
 
 **Responses:** `200`
 
+## Goals
+
+### `GET /api/goals`
+
+The caller's daily targets.
+
+**Responses:** `200`
+
+### `PUT /api/goals`
+
+Replace the whole set of targets.
+
+**Request body:** `application/json` → [`SaveGoalsRequest`](#savegoalsrequest)
+
+**Responses:** `200`
+
+### `GET /api/goals/progress`
+
+Each target against what has been eaten on a local day. Defaults to today.
+
+| Parameter | In | Required | Type |
+| --- | --- | --- | --- |
+| `date` | query | no | string (date) |
+
+**Responses:** `200`
+
 ## Health
 
 ### `GET /api/health`
@@ -306,6 +402,12 @@ Record a meal: the entry, its items and any photos, in one request.
 
 **Responses:** `200`
 
+### `GET /api/log/recent`
+
+Foods this account has logged before, newest first, ready to log again.
+
+**Responses:** `200`
+
 ### `GET /api/log/{id}`
 
 One log entry, with its items and photo metadata.
@@ -338,6 +440,28 @@ Delete an entry, its items and its photos.
 
 **Responses:** `200`
 
+## Lookup
+
+### `GET /api/lookup/barcode/{barcode}`
+
+Ask Open Food Facts about a barcode. Writes nothing.
+
+| Parameter | In | Required | Type |
+| --- | --- | --- | --- |
+| `barcode` | path | yes | string |
+
+**Responses:** `200`
+
+### `POST /api/lookup/image/{id}`
+
+Read a barcode out of an uploaded meal photo and look it up. Writes nothing.
+
+| Parameter | In | Required | Type |
+| --- | --- | --- | --- |
+| `id` | path | yes | string (uuid) |
+
+**Responses:** `200`
+
 ## Nutrients
 
 ### `GET /api/nutrients`
@@ -346,9 +470,45 @@ Every nutrient the server can record, in nutrition-label order.
 
 **Responses:** `200`
 
+## Stats
+
+### `GET /api/stats`
+
+Totals per local day, plus the range's total and its average. Defaults to today.
+
+| Parameter | In | Required | Type |
+| --- | --- | --- | --- |
+| `from` | query | no | string (date) |
+| `to` | query | no | string (date) |
+| `days` | query | no | integer or string (int32) |
+
+**Responses:** `200`
+
 ## Schemas
 
 The request and response shapes above. These are the DTOs in `Trackr.Shared`, which the web app and the Android app reference directly rather than generating a client from this document.
+
+### `ActivityLevel`
+
+No properties.
+
+### `AnalyzeMealRequest`
+
+| Property | Type | Required |
+| --- | --- | --- |
+| `text` | string, nullable | no |
+| `imageIds` | array of string (uuid) | no |
+
+### `BiologicalSex`
+
+No properties.
+
+### `ChangeEmailRequest`
+
+| Property | Type | Required |
+| --- | --- | --- |
+| `password` | string | yes |
+| `newEmail` | string | yes |
 
 ### `ChangePasswordRequest`
 
@@ -357,6 +517,13 @@ The request and response shapes above. These are the DTOs in `Trackr.Shared`, wh
 | `currentPassword` | string | yes |
 | `newPassword` | string | yes |
 
+### `ConfirmEmailChangeRequest`
+
+| Property | Type | Required |
+| --- | --- | --- |
+| `newEmail` | string | yes |
+| `code` | string | yes |
+
 ### `CreateInviteRequest`
 
 | Property | Type | Required |
@@ -364,11 +531,22 @@ The request and response shapes above. These are the DTOs in `Trackr.Shared`, wh
 | `note` | string, nullable | no |
 | `expiresInHours` | integer or string (int32) | no |
 
+### `DeleteAccountRequest`
+
+| Property | Type | Required |
+| --- | --- | --- |
+| `password` | string | yes |
+| `confirmation` | string | yes |
+
 ### `DisableTwoFactorRequest`
 
 | Property | Type | Required |
 | --- | --- | --- |
 | `password` | string | yes |
+
+### `EnergyUnit`
+
+No properties.
 
 ### `FoodSource`
 
@@ -384,6 +562,10 @@ No properties.
 | --- | --- | --- |
 | `email` | string | yes |
 
+### `GoalKind`
+
+No properties.
+
 ### `LoginRequest`
 
 | Property | Type | Required |
@@ -391,6 +573,10 @@ No properties.
 | `email` | string | yes |
 | `password` | string | yes |
 | `rememberMe` | boolean | no |
+
+### `MeasurementSystem`
+
+No properties.
 
 ### `RecoveryCodeLoginRequest`
 
@@ -420,6 +606,23 @@ No properties.
 | `code` | string | yes |
 | `newPassword` | string | yes |
 
+### `SaveBodyMetricsRequest`
+
+| Property | Type | Required |
+| --- | --- | --- |
+| `sex` | [`BiologicalSex`](#biologicalsex) | no |
+| `birthDate` | string (date), nullable | no |
+| `heightCm` | number or string (double), nullable | no |
+| `weightKg` | number or string (double), nullable | no |
+| `activityLevel` | [`ActivityLevel`](#activitylevel) | no |
+
+### `SaveFoodComponentRequest`
+
+| Property | Type | Required |
+| --- | --- | --- |
+| `foodItemId` | string (uuid) | no |
+| `quantity` | number or string (double) | no |
+
 ### `SaveFoodItemRequest`
 
 | Property | Type | Required |
@@ -436,11 +639,31 @@ No properties.
 | `carbohydrateG` | number or string (double) | no |
 | `proteinG` | number or string (double) | no |
 | `nutrients` | object | no |
+| `ingredientsText` | string, nullable | no |
+| `allergens` | array of string | no |
+| `dietFlags` | array of string | no |
+| `yield` | number or string (double), nullable | no |
+| `components` | array of [`SaveFoodComponentRequest`](#savefoodcomponentrequest) | no |
+
+### `SaveGoalRequest`
+
+| Property | Type | Required |
+| --- | --- | --- |
+| `nutrientKey` | string | yes |
+| `target` | number or string (double) | no |
+| `kind` | [`GoalKind`](#goalkind) | no |
+
+### `SaveGoalsRequest`
+
+| Property | Type | Required |
+| --- | --- | --- |
+| `goals` | array of [`SaveGoalRequest`](#savegoalrequest) | no |
 
 ### `SaveLogEntryRequest`
 
 | Property | Type | Required |
 | --- | --- | --- |
+| `clientRequestId` | string (uuid), nullable | no |
 | `loggedUtc` | string (date-time), nullable | no |
 | `note` | string, nullable | no |
 | `items` | array of [`SaveLogItemRequest`](#savelogitemrequest) | no |
@@ -453,6 +676,7 @@ No properties.
 | `foodItemId` | string (uuid), nullable | no |
 | `name` | string | yes |
 | `brand` | string, nullable | no |
+| `barcode` | string, nullable | no |
 | `quantity` | number or string (double) | no |
 | `servingSize` | number or string (double), nullable | no |
 | `servingUnit` | string, nullable | no |
@@ -461,6 +685,23 @@ No properties.
 | `carbohydrateG` | number or string (double) | no |
 | `proteinG` | number or string (double) | no |
 | `nutrients` | object | no |
+| `ingredientsText` | string, nullable | no |
+| `allergens` | array of string | no |
+| `dietFlags` | array of string | no |
+
+### `SaveProfileRequest`
+
+| Property | Type | Required |
+| --- | --- | --- |
+| `displayName` | string, nullable | no |
+| `energyUnit` | [`EnergyUnit`](#energyunit) | no |
+| `measurementSystem` | [`MeasurementSystem`](#measurementsystem) | no |
+
+### `SaveTimeZoneRequest`
+
+| Property | Type | Required |
+| --- | --- | --- |
+| `timeZoneId` | string, nullable | no |
 
 ### `TokenRequest`
 
@@ -485,3 +726,7 @@ No properties.
 | `rememberMe` | boolean | no |
 | `rememberMachine` | boolean | no |
 
+
+---
+
+[Edit wiki/API-Reference.md in the repository](https://github.com/greenmatthew/trackr/blob/master/wiki/API-Reference.md)
